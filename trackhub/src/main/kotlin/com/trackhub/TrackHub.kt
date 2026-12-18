@@ -12,8 +12,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.AtomicFile
 import com.google.android.gms.ads.identifier.AdvertisingIdClient
-import com.google.android.gms.appset.AppSet
-import com.google.android.gms.tasks.Tasks
 import com.android.installreferrer.api.InstallReferrerClient
 import com.android.installreferrer.api.InstallReferrerStateListener
 import org.json.JSONArray
@@ -95,7 +93,7 @@ enum class TrackHubSalesEvent(val value: String) {
 object TrackHub {
 
     /** SDK version reported to the platform for integration detection. */
-    const val SDK_VERSION = "3.0.9"
+    const val SDK_VERSION = "3.0.10"
 
     private const val PREFS = "trackhub"
     private const val INSTALL_SENT_KEY = "install_sent"
@@ -533,6 +531,10 @@ object TrackHub {
         edit: android.content.SharedPreferences.Editor,
         consent: TrackHubGoogleAdsConsent,
     ): android.content.SharedPreferences.Editor {
+        edit.remove(APP_SET_ID_KEY)
+        if (consent.adUserData.booleanValue() != true) {
+            edit.remove(ADVERTISING_ID_KEY).remove(LIMIT_AD_TRACKING_KEY)
+        }
         consent.adUserData.booleanValue()?.let { edit.putBoolean(AD_USER_DATA_KEY, it) }
             ?: edit.remove(AD_USER_DATA_KEY)
         consent.adPersonalization.booleanValue()?.let { edit.putBoolean(AD_PERSONALIZATION_KEY, it) }
@@ -1344,6 +1346,9 @@ object TrackHub {
         ownerRemoteEnabled: Boolean,
     ): Boolean = hostCapabilityEnabled && ownerRemoteEnabled
 
+    // No substitute identifier when the user or platform withholds GAID.
+    internal fun canUseAdvertisingId(enabled: Boolean, userGranted: Boolean) = enabled && userGranted
+
     private fun clearAdvertisingIdentifiers(prefs: android.content.SharedPreferences) {
         prefs.edit()
             .remove(ADVERTISING_ID_KEY)
@@ -1532,7 +1537,10 @@ object TrackHub {
         prefs: android.content.SharedPreferences,
         body: JSONObject,
     ) {
-        if (!advertisingIdCollectionEnabled()) return
+        if (!canUseAdvertisingId(advertisingIdCollectionEnabled(), prefs.getBoolean(AD_USER_DATA_KEY, false))) {
+            clearAdvertisingIdentifiers(prefs)
+            return
+        }
         val info = try {
             AdvertisingIdClient.getAdvertisingIdInfo(context)
         } catch (_: Exception) {
@@ -1553,32 +1561,8 @@ object TrackHub {
             body.put("limit_ad_tracking", false)
         } else {
             prefs.edit().remove(ADVERTISING_ID_KEY).putBoolean(LIMIT_AD_TRACKING_KEY, true).apply()
-            val appSetId = resolveAppSetId(context, prefs)
-            if (appSetId != null) {
-                val limited = info?.isLimitAdTrackingEnabled ?: false
-                body.put("device_id", appSetId)
-                body.put("device_id_type", "appsetid")
-                body.put("limit_ad_tracking", limited)
-                prefs.edit().putBoolean(LIMIT_AD_TRACKING_KEY, limited).apply()
-            }
+            prefs.edit().remove(APP_SET_ID_KEY).apply()
         }
-    }
-
-    private fun resolveAppSetId(
-        context: Context,
-        prefs: android.content.SharedPreferences,
-    ): String? {
-        prefs.getString(APP_SET_ID_KEY, null)?.takeIf(::isUuid)?.let { return it }
-        val fetched = try {
-            Tasks.await(AppSet.getClient(context).appSetIdInfo, 2, TimeUnit.SECONDS).id
-        } catch (_: Exception) {
-            null
-        } catch (_: LinkageError) {
-            null
-        }
-        val value = fetched?.takeIf(::isUuid) ?: return null
-        prefs.edit().putString(APP_SET_ID_KEY, value).apply()
-        return value
     }
 
     private fun isUuid(value: String): Boolean =
@@ -1844,18 +1828,12 @@ object TrackHub {
             .put("build", Build.ID ?: "")
         appVersion(context)?.let { body.put("app_version", it) }
         explicitCountryCode(prefs)?.let { body.put("country", it) }
-        if (advertisingIdCollectionEnabled()) {
+        if (canUseAdvertisingId(advertisingIdCollectionEnabled(), prefs.getBoolean(AD_USER_DATA_KEY, false))) {
             val advertisingId = prefs.getString(ADVERTISING_ID_KEY, null)?.takeIf { it.isNotBlank() }
             if (advertisingId != null) {
                 body.put("device_id", advertisingId)
                 body.put("device_id_type", "advertisingid")
                 body.put("limit_ad_tracking", prefs.getBoolean(LIMIT_AD_TRACKING_KEY, true))
-            } else {
-                prefs.getString(APP_SET_ID_KEY, null)?.takeIf(::isUuid)?.let {
-                    body.put("device_id", it)
-                    body.put("device_id_type", "appsetid")
-                    body.put("limit_ad_tracking", prefs.getBoolean(LIMIT_AD_TRACKING_KEY, true))
-                }
             }
         }
         return body

@@ -1,6 +1,6 @@
 # TrackHub Android 3.0 integration reference
 
-## Android 3.0.9
+## Android 3.0.10
 
 Includes first-install delivery ordering, durable late Firebase identity updates,
 shared Install Referrer readiness, and bounded payload/storage crash containment.
@@ -9,7 +9,7 @@ network retries preserve the original first-open timestamp.
 
 
 Adds independent OpenAI destination consent. With JitPack in your repositories,
-use `com.github.Alexander-kuksa:trackhub-android:3.0.9`. Configure
+use `com.github.Alexander-kuksa:trackhub-android:3.0.10`. Configure
 `TrackHubConfig.openAiAdsConsent` with actual host/CMP decisions:
 
 ```kotlin
@@ -42,9 +42,9 @@ the provider event window); a warm app link cannot manufacture an installation.
 Test a real Play install and CMP withdrawal. Build success or API acceptance is
 not proof of attribution in Ads reporting. Never put a CAPI key in the app.
 
-## APIs introduced in Android 3.0.7 (included in 3.0.9)
+## APIs introduced in Android 3.0.7 (included in 3.0.10)
 
-These shared APIs are also available on iOS. Keep the current `3.0.9`
+These shared APIs are also available on iOS. Keep the current `3.0.10`
 dependency from the installation instructions above; this section documents
 when the APIs were introduced, not a separate version to install.
 
@@ -119,21 +119,11 @@ also lets a queued production install pass a blocked 3.0.0 identity head.
 
 ## Owner-controlled Android identifiers (3.0.5)
 
-GAID and App Set ID collection is off by default and controlled per app by an
-owner-only switch in Daively. On the first launch, the SDK joins the setting
-with Play Install Referrer before enqueueing the install, bounded by a three-
-second fail-closed watchdog; application startup never waits. When enabled, it
-reads GAID and falls back to App Set ID, then backfills later context if the
-control-plane response arrives after that bounded first-open window.
-The setting refreshes on launch and foreground (at most once per minute), which
-also provides a remote kill switch without another app release.
-
-The Google runtimes and `AD_ID` permission ship with 3.0.5 so enabling the
-switch is effective on released builds. Missing or non-functional Google Play
-Services fail soft. Consent fields remain truthful metadata but do not block
-identifier collection after the owner enables it. A host may still set
-`collectAdvertisingId = false` as a local emergency opt-out; it cannot override
-the server's default-off gate in the enabling direction.
+Version 3.0.10 requires an explicit ad user data grant, the app owner's
+remote switch and the host's collection setting before using GAID. App Set ID
+is no longer collected. Leave collection disabled if your app has no consent
+flow. Older clients may still collect identifiers with the owner switch on.
+Play Install Referrer is handled separately.
 
 ## Server-owned measurement geography (3.0.3)
 

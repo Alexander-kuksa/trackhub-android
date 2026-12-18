@@ -34,11 +34,8 @@ android {
 dependencies {
     // Official Google Play Install Referrer Library (attribution source)
     implementation("com.android.installreferrer:installreferrer:2.2")
-    // Runtime APIs are shipped once so the owner-only remote switch works in
-    // already-released apps. The SDK never calls either API while that switch
-    // is off; devices without functioning Play Services fail soft.
+    // GAID requires both the host switch and a positive consent decision.
     implementation("com.google.android.gms:play-services-ads-identifier:18.2.0")
-    implementation("com.google.android.gms:play-services-appset:16.1.0")
     testImplementation("junit:junit:4.13.2")
     // Android's local JVM stubs do not implement org.json; use the reference
     // implementation for strict remote-config parser tests.
@@ -60,7 +57,7 @@ publishing {
             // Local publishing keeps stable TrackHub defaults.
             groupId = providers.gradleProperty("group").orElse("com.trackhub").get()
             artifactId = "trackhub-android"
-            version = providers.gradleProperty("version").orElse("3.0.9").get()
+            version = providers.gradleProperty("version").orElse("3.0.10").get()
             afterEvaluate { from(components["release"]) }
         }
     }
