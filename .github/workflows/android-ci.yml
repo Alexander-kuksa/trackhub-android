@@ -6,9 +6,12 @@ name: Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'codex/android-*']
     tags: ['*']
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -26,8 +29,17 @@ jobs:
       # Unit tests first (fast fail on the signature parity vector), then the
       # release AAR to prove the library compiles.
       - run: gradle :trackhub:test :trackhub:assembleRelease :trackhub:assembleDebugAndroidTest --no-daemon --stacktrace
+      # Current emulator builds require hardware acceleration on Linux.
+      # Only grant access to the current user on this ephemeral hosted runner.
+      - name: Enable KVM for the test runner
+        run: |
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod 0660 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
+          disable-linux-hw-accel: false
           api-level: 34
           arch: x86_64
           script: gradle :trackhub:connectedDebugAndroidTest --no-daemon --stacktrace
