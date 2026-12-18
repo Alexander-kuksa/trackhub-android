@@ -143,15 +143,17 @@ the integer `geo_ack_version: 1` compatibility marker for already-published
 When upgrading from 3.0.2, the SDK deletes the retired install-scoped geography
 cache and removes any queued `install_geo_refresh` report before delivery.
 
-## Consent defaults (3.0.3)
+## Consent defaults
 
-`TrackHubGoogleAdsConsent()` defaults both signals to `UNKNOWN`, and the public
-consent API is optional for a basic integration. TrackHub never presents an
-additional Google consent UI. Daively fills missing signals with `GRANTED`
-globally, including confirmed EEA and unknown geography. An explicit CMP value
-always wins. Confirmed-EEA and unknown-geo grants are observable server-side
-and have separate operator kill switches. Advertising-ID availability never
-changes either Google consent value; the independent server default does.
+Both Google consent signals start as unknown. Forward the complete saved CMP
+decision on launch and after every change. Missing fields reset to unknown.
+The SDK does not present a consent dialog. The backend defaults missing Google
+signals to denied for confirmed EEA traffic. Deployments can override that
+default. Unknown geography and wider delivery enforcement have separate settings.
+Check the effective destination settings and use synthetic events for validation.
+
+For GAID, version 3.0.10 requires a user data grant, the host collection
+capability and the app owner switch. No App Set ID fallback is used.
 
 Public measurement, deep-link, consent, attribution, push-token, purchase
 context and erasure methods remain asynchronous. Sessions coalesce for 30
