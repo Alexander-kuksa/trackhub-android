@@ -20,7 +20,8 @@ use `com.github.Alexander-kuksa:trackhub-android:3.0.9`. Configure
 ```kotlin
 // First Activity, before the app's single TrackHub.start owner runs.
 // Forward the original URI; Application.onCreate has no launch intent.
-intent?.data?.let { TrackHub.handleDeepLink(applicationContext, it) }
+// The app validates the link and checks permission in mayMeasureLink.
+intent?.data?.takeIf { mayMeasureLink(it) }?.let { TrackHub.handleDeepLink(applicationContext, it) }
 val openAiConsent = TrackHubOpenAiAdsConsent(
     measurement = measurementDecision,
     userData = userDataDecision,
@@ -28,6 +29,7 @@ val openAiConsent = TrackHubOpenAiAdsConsent(
 )
 TrackHub.start(applicationContext, TrackHubConfig(
     sdkKey = trackHubSdkKey,
+    collectAdvertisingId = false,
     googleAdsConsent = savedGoogleConsent,
     openAiAdsConsent = openAiConsent,
 ))
@@ -112,6 +114,7 @@ blocking or crashing the host application; the next launch retries.
 ```kotlin
 TrackHub.start(applicationContext, TrackHubConfig(
     sdkKey = trackHubSdkKey,
+    collectAdvertisingId = false,
     googleAdsConsent = savedGoogleConsent,
 ))
 TrackHub.setExternalIdentity("apphud", Apphud.userId())
@@ -126,21 +129,19 @@ The desired identity is persisted immediately, but production delivery waits
 for the install acknowledgement. Test Lab remains independent. Version 3.0.1
 also lets a queued production install pass a blocked 3.0.0 identity head.
 
-## Owner-controlled Android identifiers (3.0.5)
+## Android identifiers
 
-GAID and App Set ID collection is off by default and controlled per app by an
-owner-only switch in Daively. On the first launch, the SDK joins the setting
-with Play Install Referrer before enqueueing the install, bounded by a three-
-second fail-closed watchdog; application startup never waits. When enabled, it
-reads GAID and falls back to App Set ID, then backfills later context if the
-control-plane response arrives after that bounded first-open window.
-The setting refreshes on launch and foreground (at most once per minute), which
-also provides a remote kill switch without another app release.
+Version 3.0.9 can read App Set ID when the advertising ID is unavailable.
+This legacy behavior requires a review before enabling collection. Leave
+collection disabled for advertising integrations on affected versions.
+Use `collectAdvertisingId = false` in the host and keep the owner switch off.
+Check the actual installed version before enabling any permitted collection.
 
-The Google runtimes and `AD_ID` permission ship with 3.0.5 so enabling the
-switch is effective on released builds. Missing or non-functional Google Play
-Services fail soft. Review the [consent and collection behavior](#consent-defaults)
-for the installed version before using this switch.
+The [Google Play User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311)
+restricts App Set ID to essential non-advertising purposes. Never use it to
+measure or personalize ads, replace a missing advertising ID in an ad request
+or link people and devices. Disclose permitted collection and use to users.
+A permission in the manifest or a setting in the dashboard cannot establish consent.
 
 ## Server-owned measurement geography (3.0.3)
 
@@ -161,6 +162,10 @@ When upgrading from 3.0.2, the SDK deletes the retired install-scoped geography
 cache and removes any queued `install_geo_refresh` report before delivery.
 
 ## Consent defaults
+
+Check the link scheme, host, route and parameters before measurement. Keep
+contact details, tokens and credentials out of campaign URLs and logs. Use
+test links in an isolated destination for validation.
 
 The host app supplies the consent UI. Record the user's decision and give
 them a way to withdraw it. Treat `adUserData` and `adPersonalization` as
