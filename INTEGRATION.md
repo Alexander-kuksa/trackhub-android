@@ -2,6 +2,11 @@
 
 ## Android 3.0.9
 
+Check [consent defaults](#consent-defaults) before running these examples.
+`savedGoogleConsent` is the complete snapshot from your app. Use one startup
+path. On first install, handle a missing or late referrer. Validate the route
+and navigate at most once. Keep a usable default screen if there is no link.
+
 Includes first-install delivery ordering, durable late Firebase identity updates,
 shared Install Referrer readiness, and bounded payload/storage crash containment.
 Subsequent events wait in the durable queue until the initial install is queued;
@@ -23,6 +28,7 @@ val openAiConsent = TrackHubOpenAiAdsConsent(
 )
 TrackHub.start(applicationContext, TrackHubConfig(
     sdkKey = trackHubSdkKey,
+    googleAdsConsent = savedGoogleConsent,
     openAiAdsConsent = openAiConsent,
 ))
 // Call after a real CMP change, including withdrawal/unknown:
@@ -104,7 +110,10 @@ opens the same process-local storage circuit and stops measurement without
 blocking or crashing the host application; the next launch retries.
 
 ```kotlin
-TrackHub.start(applicationContext, TrackHubConfig(sdkKey = trackHubSdkKey))
+TrackHub.start(applicationContext, TrackHubConfig(
+    sdkKey = trackHubSdkKey,
+    googleAdsConsent = savedGoogleConsent,
+))
 TrackHub.setExternalIdentity("apphud", Apphud.userId())
 // or
 TrackHub.setExternalIdentity("revenuecat", Purchases.sharedInstance.appUserID)
@@ -130,10 +139,8 @@ also provides a remote kill switch without another app release.
 
 The Google runtimes and `AD_ID` permission ship with 3.0.5 so enabling the
 switch is effective on released builds. Missing or non-functional Google Play
-Services fail soft. Consent fields remain truthful metadata but do not block
-identifier collection after the owner enables it. A host may still set
-`collectAdvertisingId = false` as a local emergency opt-out; it cannot override
-the server's default-off gate in the enabling direction.
+Services fail soft. Review the [consent and collection behavior](#consent-defaults)
+for the installed version before using this switch.
 
 ## Server-owned measurement geography (3.0.3)
 
@@ -153,15 +160,44 @@ the integer `geo_ack_version: 1` compatibility marker for already-published
 When upgrading from 3.0.2, the SDK deletes the retired install-scoped geography
 cache and removes any queued `install_geo_refresh` report before delivery.
 
-## Consent defaults (3.0.3)
+## Consent defaults
 
-`TrackHubGoogleAdsConsent()` defaults both signals to `UNKNOWN`, and the public
-consent API is optional for a basic integration. TrackHub never presents an
-additional Google consent UI. Daively fills missing signals with `GRANTED`
-globally, including confirmed EEA and unknown geography. An explicit CMP value
-always wins. Confirmed-EEA and unknown-geo grants are observable server-side
-and have separate operator kill switches. Advertising-ID availability never
-changes either Google consent value; the independent server default does.
+The host app supplies the consent UI. Record the user's decision and give
+them a way to withdraw it. Treat `adUserData` and `adPersonalization` as
+separate choices. Device permissions and identifier availability cannot
+establish consent. Configure Firebase separately if it is used.
+
+Read the saved decision for each purpose
+before startup and pass the complete snapshot as `googleAdsConsent`. Use `granted`
+only for an affirmative choice, `denied` for refusal or withdrawal and `unknown` if
+there is no recorded decision. Omitting a field can reset that choice to unknown.
+If required permission is missing, wait before the affected processing, including
+handling campaign links. Defer startup if those operations cannot be isolated.
+
+Missing values can permit sharing. The December 2026 server release defaults missing
+Google fields to denied for confirmed EEA, UK and Swiss traffic unless overridden.
+For other or unknown locations they can resolve to granted. Explicit refusals
+take precedence in consent metadata. Destination filters determine which data
+can still leave the server. Check the effective settings and actual outbound
+fields in a test destination. See [Google's EU user consent policy](https://www.google.com/about/company/user-consent-policy/)
+and [Firebase consent mode](https://developers.google.com/tag-platform/security/guides/app-consent).
+
+Persist a change first, immediately stop affected app operations and send the
+latest full snapshot with `updateGoogleAdsConsent`. Recheck the saved decision
+after startup and on relaunch. Do not assume a pending update has been applied
+or that an in-process retry can recover a failed initialization.
+
+Track an erasure request until confirmed. Invalidate pending work and ignore
+late responses from an older privacy state. Keep measurement stopped if
+listener cleanup or deletion fails. Confirm storage and server
+state after an offline relaunch. For React Native, also check the wrapper's
+startup queue and URL listener cleanup.
+
+In Android 3.0.9 the owner switch and host collection setting govern
+identifier collection. A consent value by itself does not disable collection.
+Keep the owner switch off or use `collectAdvertisingId = false` when collection
+is not permitted. Android 3.0.10 also requires an explicit user-data grant for
+GAID and removes App Set ID. Test the actual binary used by the host.
 
 Public measurement, deep-link, consent, attribution, push-token, purchase
 context and erasure methods remain asynchronous. Sessions coalesce for 30
